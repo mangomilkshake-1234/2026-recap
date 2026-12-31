@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 Recap</title>
+<meta name="description" content="Turn your photos into a 2026 recap video. Free, and your photos never leave your device.">
+<link rel="icon" href="brand/femmy.png">
+<link rel="stylesheet" href="editor.css">
+
+<section class="stage" aria-label="Preview">
+  <div class="top"><h1>2026 Recap</h1><button class="by" id="about" aria-label="Made by @femmyycaliso"><span>Made by @femmyycaliso</span><i></i></button></div>
+  <div class="frame"><canvas id="view" width="1080" height="1920"></canvas></div>
+  <div class="play"><button id="play" aria-label="Play"></button><input id="time" type="range" min="0" max="1" step=".001" value="0" aria-label="Time"><span id="clock"></span></div>
+</section>
+
+<section class="panel" aria-label="Settings">
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" aria-controls="photo">This photo</button>
+    <button role="tab" aria-selected="false" aria-controls="look">Look</button>
+    <button role="tab" aria-selected="false" aria-controls="music">Music</button>
+  </div>
+  <div class="pane" id="photo" role="tabpanel">
+    <div class="field"><label for="month">Month</label><select id="month"></select></div>
+    <div class="field"><label for="place">Place</label><input id="place" type="text" placeholder="Location included" maxlength="28"></div>
+    <div class="field"><b>Beats on screen</b><div class="seg" id="beats"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+    <div class="field"><label for="spill">Pop-out size <output id="spillOut"></output></label><input id="spill" type="range" min="1" max="1.5" step=".01"></div>
+    <div class="field"><b>Cutout <output id="cutState"></output></b><div class="pair"><button class="line" id="cutBtn"></button><button class="line" id="cutOwn">Use my own</button></div><p class="hint" id="cutHint"></p></div>
+    <div class="pair"><button class="line" id="earlier">Move earlier</button><button class="line" id="later">Move later</button></div>
+    <button class="line" id="remove">Remove photo</button>
+  </div>
+  <div class="pane" id="look" role="tabpanel" hidden>
+    <div class="field"><b>Sheet</b><div class="seg" id="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
+    <div class="field"><b>Background</b><div class="swatches" id="backs"></div></div>
+    <button class="line" id="backBtn">Upload a background</button>
+  </div>
+  <div class="pane" id="music" role="tabpanel" hidden>
+    <div class="field"><b>Song</b><button class="line" id="songBtn">Choose a song</button><p class="hint" id="songHint">The tempo is found for you. Use music you have the right to post.</p></div>
+    <div class="field"><label for="bpm">Beats per minute</label><input id="bpm" type="number" min="60" max="200" step=".1" value="120"></div>
+    <div id="songOnly" hidden style="display:grid;gap:18px">
+      <div class="field"><label for="from">Start the song at <output id="fromOut"></output></label><input id="from" type="range" min="0" step=".1" value="0"></div>
+      <div class="field"><label for="nudge">Nudge the beat <output id="nudgeOut"></output></label><input id="nudge" type="range" min="-200" max="200" step="10" value="0"></div>
+      <button class="line" id="fit">Fit photos to the song</button>
+    </div>
+  </div>
+  <div class="go"><button class="main" id="export">Export video</button><p id="length"></p></div>
+</section>
+
+<section class="strip" aria-label="Photos">
+  <header><div id="count"></div><span class="tip">Drag to reorder. Wider photos stay on screen longer.</span><button id="fresh" hidden>Start over</button></header>
+  <div class="film" id="film"></div>
+</section>
+
+<div id="note" role="status" hidden></div>
+<input type="file" id="addFile" accept="image/*" multiple hidden>
+<input type="file" id="cutFile" accept="image/png,image/webp" hidden>
+<input type="file" id="backFile" accept="image/*" hidden>
+<input type="file" id="songFile" accept="audio/*" hidden>
+
+<dialog id="ready" aria-labelledby="readyTitle">
+  <div class="done">
+    <h2 id="readyTitle">Your recap is ready</h2>
+    <video id="result" controls playsinline></video>
+    <button class="main" id="share">Save or share</button>
+    <button class="line" id="close">Back to editing</button>
+  </div>
+</dialog>
+
+<dialog id="hello" aria-labelledby="helloTitle">
+  <div class="card">
+    <div class="me"><img src="brand/femmy.png" alt="Femmy, smiling"></div>
+    <div class="words">
+      <h2 id="helloTitle">This is free. Have fun with it.</h2>
+      <p>It’s just me trying to be creative. If you make something with it, I’d love to see it.</p>
+      <a class="main" href="https://www.instagram.com/femmyycaliso/" target="_blank" rel="noopener">Follow @femmyycaliso</a>
+      <button class="line" id="start">Start creating</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="tiles.js"></script>
+<script src="renderer.js"></script>
+<script src="placeholders.js"></script>
+<script src="beat.js"></script>
+<script src="store.js"></script>
+<script src="export.js"></script>
+<script src="editor.js"></script>
+</html>
