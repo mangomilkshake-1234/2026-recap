@@ -57,11 +57,14 @@
       start = Math.min(Math.max(0, start ?? (length - span) / 2), length - span);
       const k = Math.max(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k, frames = new Array(count);
       const stop = () => { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); };
+      let told = performance.now();
       const grab = async i => {
         const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H; x.imageSmoothingQuality = 'high';
         x.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
         const f = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88)); if (!f) throw new Error('unreadable');
-        frames[i] = f; onProgress(frames.filter(Boolean).length / count);
+        frames[i] = f;
+        // Changing the page for every frame can stall the video, so report twice a second
+        if (performance.now() - told > 500) { told = performance.now(); onProgress(frames.filter(Boolean).length / count); }
       };
       const seek = async to => {
         to = Math.min(to, length - 0.001); if (Math.abs(v.currentTime - to) < 1e-4) return;
@@ -69,23 +72,25 @@
       };
       // Jumping to each frame is exact, but slow for some videos. If so, play the rest through once
       // and jump only to the frames that playing missed.
-      const began = performance.now(); let slow = false;
+      let passes = 0, jumps = 0, began = performance.now();
       for (let i = 0; i < count; i++) {
         if (frames[i]) continue;
         stop(); await seek(start + (i + 0.5) / FPS); await grab(i);
-        if (!slow && i === 5 && count > 20 && (performance.now() - began) / 6 * count > 5000 && v.requestVideoFrameCallback) {
-          slow = true; await through(i + 1);
-        }
+        if (++jumps % 6) continue;
+        const left = count - frames.filter(Boolean).length, each = (performance.now() - began) / 6;
+        if (left > 10 && left * each > 4000 && passes < 3 && v.requestVideoFrameCallback) { passes++; await through(i + 1); }
+        began = performance.now();
       }
       async function through(from) {
-        const jobs = []; let last = from - 1, lastTime = start + last / FPS;
+        const jobs = []; let over = false, last = from - 1, lastTime = start + last / FPS;
         await seek(start + from / FPS);
         await new Promise(end => {
           let idle = setTimeout(end, 2500);
           const see = (_, { mediaTime }) => {
+            if (over) return; // jumping to a frame later also counts as showing one
             clearTimeout(idle); idle = setTimeout(end, 2500);
             const i = Math.floor((mediaTime - start) * FPS + 0.01);
-            if (i > last && i < count) {
+            if (i > last && i < count && !frames[i]) {
               const job = grab(i).then(() => { for (let k = i - 1; k > before && steady; k--) frames[k] ||= frames[before]; }), before = last, steady = mediaTime - lastTime < 0.07;
               jobs.push(job); last = i; lastTime = mediaTime;
             }
@@ -93,7 +98,7 @@
           };
           v.requestVideoFrameCallback(see); v.onended = end; v.play().catch(end);
         });
-        v.pause(); await Promise.all(jobs); stop();
+        over = true; v.onended = null; v.pause(); await Promise.all(jobs); stop();
       }
       return new Clip(frames, { start, length, name: file.name });
     } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }

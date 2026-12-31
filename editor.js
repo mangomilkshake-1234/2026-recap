@@ -143,8 +143,10 @@
   let reading = '', picking = null;
   $('clipAt').oninput = e => { $('clipOut').textContent = `${(+e.target.value).toFixed(1)} s`; $('clipView').currentTime = +e.target.value; };
   $('clipAt').onchange = async e => {
-    const it = items[pick], at = +e.target.value; picking?.abort(); const mine = picking = new AbortController();
-    reading = 'Reading the highlight…'; status();
+    const it = items[pick], at = +e.target.value;
+    if (reading && !picking) { highlight(it); return note('Other videos are still being added. Pick the highlight when they’re done.'); }
+    picking?.abort(); const mine = picking = new AbortController();
+    pause(); reading = 'Reading the highlight…'; status();
     try {
       const clip = await Clip.read(it.source, at, { signal: mine.signal, onProgress: p => { reading = `Reading the highlight: ${Math.floor(p * 100)}%`; status(); } });
       const poster = await clip.poster(); if (mine.signal.aborted) return;
@@ -243,6 +245,7 @@
   async function addPhotos(files) {
     files = [...files].filter(f => /^(image|video)\//.test(f.type) || /\.(hei[cf]|jpe?g|png|webp|mov|mp4|m4v|webm)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!files.length) return;
+    if (reading) return note('A video is still being read. Add more when it’s done.');
     const key = f => f.name.replace(/[-_ ]?(photo|cutout)?\.\w+$/i, '').toLowerCase(), isCut = f => /cutout\.(png|webp)$/i.test(f.name);
     const cuts = new Map(files.filter(isCut).map(f => [key(f), f])), photos = files.filter(f => !isCut(f));
     const room = MAX - (sample ? 0 : items.length), added = [], failed = [];
@@ -253,7 +256,7 @@
       try {
         if (isVideo(f)) {
           if (clips >= CLIPS) { extra++; continue; }
-          nth++; awake(true); reading = `Reading video ${nth} of ${videos.length}…`; status();
+          nth++; awake(true); pause(); reading = `Reading video ${nth} of ${videos.length}…`; status();
           const clip = await Clip.read(f, undefined, { onProgress: p => { reading = `Reading video ${nth} of ${videos.length}: ${Math.floor(p * 100)}%`; status(); } });
           const [photo, date] = [await clip.poster(), await Clip.taken(f)];
           const it = { id: newId(), photo, clip, source: f, date, thumb: thumb(photo), month: date ? MONTHS[date.slice(5, 7) - 1] : '', place: '', beats: 6, spill: SPILL };
