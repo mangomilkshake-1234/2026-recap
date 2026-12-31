@@ -8,12 +8,13 @@ It's free, with no sign-up. It's just me trying to be creative. If you make some
 
 ## How to use it
 
-1. **Add your photos and videos.** Use JPEG or PNG photos and MP4 or MOV videos, up to 50 in total on a computer or 30 on a phone (10 of them videos). If they all have dates, the months fill in and they sort themselves.
-2. **Pick your highlights.** Each video shows three seconds, from the middle to start with. Select it to choose another moment. Videos don't pop out, and their own sound isn't used.
-3. **Wait for the cutouts.** People in photos are cut out automatically. You can remove a cutout or add your own transparent PNG.
-4. **Add a song.** The tempo is found for you. Use music you have the right to post.
-5. **Change the look.** Pick dark or light, and a colour or photo for the background. Type a place for each photo if you like.
-6. **Export.** You get a 1080 × 1920 MP4 with sound.
+1. **Add your photos and videos.** Use JPEG or PNG photos and MP4 or MOV videos, up to 50 in total on a computer or 30 on a phone (10 of them videos). If they have dates, the months fill in.
+2. **Check the order.** **Auto-order by month** keeps everything from January to December. Items with no month go last until you pick one. Moving something yourself switches it off.
+3. **Pick your highlights.** Each video shows three seconds, from the middle to start with. Select it to choose another moment. Videos don't pop out, and their own sound isn't used.
+4. **Wait for the cutouts.** People in photos are cut out automatically. You can remove a cutout or add your own transparent PNG.
+5. **Add a song.** The tempo is found for you. Use music you have the right to post.
+6. **Change the look.** Pick dark or light, and a colour or photo for the background. Type a place for each photo if you like.
+7. **Export.** You get a 1080 × 1920 MP4 with sound.
 
 ## Your photos stay with you
 

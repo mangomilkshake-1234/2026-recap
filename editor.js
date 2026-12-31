@@ -156,8 +156,33 @@
   };
 
   function refresh() { rebuild(); film(); select(clamp(pick, 0, items.length - 1)); peek(pick); }
-  function change(k, v) { items[pick][k] = v; refresh(); }
-  function move(a, b) { if (b >= 0 && b < items.length && a !== b) { items.splice(b, 0, items.splice(a, 1)[0]); pick = b; } refresh(); }
+  function change(k, v) { items[pick][k] = v; if (k === 'month' && $('auto').checked) byMonth(); refresh(); if (k === 'month') reveal(); }
+  function move(a, b) {
+    if (b >= 0 && b < items.length && a !== b) {
+      items.splice(b, 0, items.splice(a, 1)[0]); pick = b; before = null;
+      if ($('auto').checked) { $('auto').checked = false; note('Auto-order is off, so your own order stays.'); }
+    }
+    refresh();
+  }
+
+  // January to December by the month shown, then by the date taken. Without a month, they go last in the order they were in.
+  let before = null; // the order to go back to if auto-order is switched off again
+  function byMonth() {
+    const it = items[pick], month = i => i.month ? MONTHS.indexOf(i.month) : 12;
+    const day = i => i.date && +i.date.slice(5, 7) === month(i) + 1 ? i.date : '~'; // a month picked by hand outranks the date
+    items = [...items].sort((a, b) => month(a) - month(b) || (day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : 0));
+    pick = Math.max(0, items.indexOf(it));
+  }
+  function reveal() { const b = $('film').children[pick], f = $('film'); f.scrollLeft = b.offsetLeft - f.offsetLeft - (f.clientWidth - b.offsetWidth) / 2; }
+  function monthless() {
+    const n = $('auto').checked ? items.filter(it => !it.month).length : 0;
+    return n ? `${n === 1 ? 'One has' : `${n} have`} no month, so ${n === 1 ? 'it’s' : 'they’re'} at the end. Pick a month to move ${n === 1 ? 'it' : 'them'}.` : '';
+  }
+  $('auto').onchange = () => {
+    if ($('auto').checked) { before = items; byMonth(); if (monthless()) note(monthless()); }
+    else if (before && before.length === items.length && before.every(it => items.includes(it))) { const it = items[pick]; items = before; pick = items.indexOf(it); }
+    refresh(); reveal();
+  };
 
   // Share the song's beats between the photos: 20 photos over 32 beats gives a mix of 2s and 1s
   function fit() {
@@ -180,7 +205,7 @@
       worker = new Worker('cutout-worker.js', { type: 'module' });
       worker.onmessage = e => done(e.data);
       worker.onerror = () => { worker.terminate(); worker = null; done({ error: 'load' }); };
-      if (!toolNote) note(`Getting the cutout tool ready. The first time, it downloads about 35 MB. Your photos stay on this ${phone ? 'phone' : 'computer'}.`); toolNote = true;
+      if (!toolNote) note(`Getting the cutout tool ready. The first time, it downloads about 35 MB. Your photos stay on this ${phone ? 'phone' : 'computer'}. ${monthless()}`); toolNote = true;
     }
     busy = it; it.cut = 'work'; if (items[pick] === it) select(pick);
     createImageBitmap(it.photo).then(photo => worker.postMessage({ id: 0, photo }, [photo]));
@@ -203,7 +228,7 @@
   }
 
   let timer;
-  function note(msg) { $('note').textContent = msg; $('note').hidden = false; clearTimeout(timer); timer = setTimeout(() => { $('note').hidden = true; }, 6000); }
+  function note(msg) { $('note').textContent = msg; $('note').hidden = false; clearTimeout(timer); timer = setTimeout(() => { $('note').hidden = true; }, Math.max(6000, msg.length * 60)); }
 
   /* ---------- Loading files ---------- */
 
@@ -271,15 +296,16 @@
     reading = ''; status();
     if (added.length) {
       if (added.every(it => it.date)) added.sort((a, b) => a.date.localeCompare(b.date));
-      pick = sample ? 0 : items.length; items = sample ? added : [...items, ...added]; sample = false;
+      const fresh = sample; pick = fresh ? 0 : items.length; items = fresh ? added : [...items, ...added]; sample = false; before = null;
+      if ($('auto').checked) { byMonth(); if (fresh) pick = 0; }
       if (song && !ownBeats) fit();
-      refresh();
+      refresh(); reveal();
     }
     const heic = failed.some(n => /\.hei[cf]$/i.test(n));
     if (failed.length) note(`Couldn't use ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}. ${heic ? 'Chrome can’t open HEIC photos. Export them as JPEG first.' : failed.some(n => /\.(mov|mp4|m4v|webm)$/i.test(n)) ? 'This browser can’t open that video. Try saving it as an MP4.' : 'Use JPG or PNG, and give cutouts the same framing as their photo.'}`);
     else if (extra) note(`A recap holds up to ${CLIPS} videos on a phone, so ${extra} didn’t fit.`);
     else if (photos.length > room) note(`${added.length ? `Added ${many(added.length)}. ` : ''}A recap holds up to ${MAX} photos and videos.`);
-    else note(videos.length ? 'Added. Click a video to pick its three-second highlight.' : `Added ${many(added.length)}.`);
+    else note(`${videos.length ? 'Added. Click a video to pick its three-second highlight.' : `Added ${many(added.length)}.`} ${monthless()}`);
     next();
   }
 
@@ -428,7 +454,7 @@
     clearTimeout(soon); soon = setTimeout(async () => {
       const list = items.map(({ id, cutId, cutout, cut, month, place, beats, spill, date, pack }) => ({ id, cutId: cutout && cutId, cut, month, place, beats, spill, date, pack }));
       try {
-        await store.put('recap', { list, theme, backPick, ownBeats, bpm: +$('bpm').value, song: song && { name: song.name, first: song.first, from: from(), nudge: +$('nudge').value } });
+        await store.put('recap', { list, auto: $('auto').checked, theme, backPick, ownBeats, bpm: +$('bpm').value, song: song && { name: song.name, first: song.first, from: from(), nudge: +$('nudge').value } });
         // Forget pictures that are no longer used, but only once nothing new is on its way in
         if (saving) return;
         const used = new Set(['recap', 'song', 'back', ...list.flatMap(i => [i.id, i.cutId])]);
@@ -447,7 +473,7 @@
       found.push(it);
     }
     if (!found.length) return false;
-    items = found; sample = false; pick = 0; theme = was.theme; ownBeats = was.ownBeats; $('bpm').value = was.bpm;
+    items = found; sample = false; pick = 0; $('auto').checked = !!was.auto; theme = was.theme; ownBeats = was.ownBeats; $('bpm').value = was.bpm;
     const back = was.backPick === 'photo' && await store.get('back');
     if (back) { background = await load(back, 1080, 1920); backPick = 'photo'; }
     else if (typeof was.backPick === 'number') { backPick = was.backPick; background = BACKS[backPick][1]; }
@@ -465,7 +491,7 @@
   };
 
   function samples() {
-    sample = true; pick = 0; ownBeats = false;
+    sample = true; pick = 0; ownBeats = false; $('auto').checked = true; before = null;
     items = PLACEHOLDERS.map(p => ({ ...p, thumb: thumb(p.photo), beats: 3, spill: p.spill || SPILL }));
     refresh();
   }

@@ -110,6 +110,11 @@ body.over .stage{outline:6px dashed var(--ink);outline-offset:-14px}
 
 .strip header{align-items:center;min-height:32px}
 .strip header #count{flex:1}
+.auto{display:flex;align-items:center;gap:8px;min-height:32px;white-space:nowrap;cursor:pointer}
+.auto input{appearance:none;margin:0;flex:none;width:40px;height:24px;border-radius:12px;background:radial-gradient(circle at 12px 50%,var(--cream) 8px,transparent 8.5px) #7a5a48}
+.auto input:checked{background:radial-gradient(circle at 28px 50%,var(--ink) 8px,transparent 8.5px) var(--peach)}
+.auto input:focus-visible{outline-color:var(--coral)}
+@media (max-width:640px){.strip header{flex-wrap:wrap;gap:4px 16px}.strip header #count{flex:1 0 100%}.auto{min-height:44px;flex:1}}
 #fresh{border:0;background:none;padding:6px 0;font-weight:600;color:var(--peach);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .done{background:var(--sunset);border-radius:28px;padding:24px;display:grid;gap:12px;width:min(400px,calc(100vw - 32px));margin:auto}
 .done h2{font-size:30px;line-height:1.05;font-weight:800}
