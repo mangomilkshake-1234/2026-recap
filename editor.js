@@ -5,7 +5,7 @@
   // Phones have far less memory, so they keep smaller copies and fewer photos
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
   if (phone) Recap.quality = 0.7;
-  const MAX = phone ? 30 : 50, SPILL = 1.24;
+  const MAX = phone ? 30 : 50, CLIPS = phone ? 10 : 50, SPILL = 1.24;
   const PLAY = '<svg width="18" height="20" viewBox="0 0 18 20" fill="currentColor"><path d="M2 1.5v17L17 10z"/></svg>';
   const PAUSE = '<svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor"><rect width="5.5" height="18" rx="1.5"/><rect x="10.5" width="5.5" height="18" rx="1.5"/></svg>';
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -21,7 +21,10 @@
   const first = () => song ? (((song.first + $('nudge').value / 1000 - from()) % beat()) + beat()) % beat() : 0;
   const startOf = i => first() + items.slice(0, i).reduce((s, it) => s + it.beats, 0) * beat();
 
+  // A clip stays for as many whole beats as fit in its three seconds
+  const clipBeats = it => Math.max(1, Math.floor(it.clip.seconds / beat() + 0.05));
   function rebuild() {
+    items.forEach(it => { if (it.clip) it.beats = clipBeats(it); });
     show = Recap.create(items, { bpm: 60 / beat(), first: first(), theme, background });
     t = Math.min(t, show.duration);
     save();
@@ -35,6 +38,7 @@
     show.draw(ctx, t); $('time').value = t / show.duration;
     $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   }
+  Clip.changed = () => { if (!playing) show.draw(ctx, t); }; // a paused preview fills in once its frame is open
   function peek(i) { pause(); t = Math.min(startOf(i) + Math.min(0.42, items[i].beats * beat() * 0.42), show.duration); paint(); }
 
   /* ---------- Playback. With a song, the audio clock drives the picture ---------- */
@@ -94,23 +98,25 @@
     $('film').replaceChildren(...items.map((it, i) => {
       const b = document.createElement('button'), name = document.createElement('b');
       b.style.width = 34 + it.beats * 38 + 'px'; b.style.backgroundImage = `url(${it.thumb})`;
-      b.setAttribute('aria-pressed', i === pick); b.setAttribute('aria-label', `Photo ${i + 1}${it.month ? ', ' + it.month : ''}`);
-      name.textContent = it.month ? it.month.slice(0, 3) : i + 1; b.append(name);
+      b.setAttribute('aria-pressed', i === pick); b.setAttribute('aria-label', `${it.clip ? 'Video' : 'Photo'} ${i + 1}${it.month ? ', ' + it.month : ''}`);
+      name.textContent = (it.clip ? '▶\uFE0E ' : '') + (it.month ? it.month.slice(0, 3) : i + 1); b.append(name);
       b.onclick = () => { if (drag) return; select(i); peek(i); };
       b.onpointerdown = e => { if (e.pointerType !== 'touch' && e.button === 0) drag = { i, x: e.clientX }; };
       return b;
     }));
-    const add = document.createElement('button'); add.className = 'add'; add.textContent = 'Add photos'; add.onclick = () => $('addFile').click();
+    const add = document.createElement('button'); add.className = 'add'; add.textContent = 'Add photos or videos'; add.onclick = () => $('addFile').click();
     $('film').append(add);
     status(); $('fresh').hidden = sample;
   }
   function status() {
     const left = items.filter(it => it.cut === 'wait' || it.cut === 'work').length;
-    $('count').textContent = left && getting !== null ? `Getting the cutout tool ready: ${getting}%` : left ? `Cutting out people: ${items.length - left} of ${items.length} done` : sample ? 'Sample photos. Add yours to replace them.' : `${items.length} of ${MAX} photos`;
+    $('count').textContent = reading ? reading : left && getting !== null ? `Getting the cutout tool ready: ${getting}%` : left ? `Cutting out people: ${items.length - left} of ${items.length} done` : sample ? 'Sample photos. Add yours to replace them.' : `${items.length} of ${MAX} photos${items.some(it => it.clip) ? ' and videos' : ''}`;
   }
 
   function select(i) {
     pick = i; const it = items[i];
+    $('clipBox').hidden = !it.clip; $('beatsBox').hidden = $('spillBox').hidden = $('cutBox').hidden = !!it.clip; $('remove').textContent = it.clip ? 'Remove video' : 'Remove photo'; document.querySelector('[aria-controls=photo]').textContent = it.clip ? 'This video' : 'This photo';
+    highlight(it);
     $('month').value = it.month || ''; $('place').value = it.place || ''; $('spill').value = it.spill;
     $('spillOut').textContent = Math.round(it.spill * 100) + '%'; press($('beats'), it.beats);
     $('spill').disabled = !it.cutout;
@@ -120,15 +126,43 @@
     $('earlier').disabled = i === 0; $('later').disabled = i === items.length - 1; $('remove').disabled = sample;
     [...$('film').children].forEach((b, k) => k < items.length && b.setAttribute('aria-pressed', k === i));
   }
+  // The highlight slider, with a small view of the original video to choose from
+  let viewed = null;
+  function highlight(it) {
+    const v = $('clipView'), src = it.clip && it.source;
+    if (viewed !== src) {
+      if (v.src) { URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); }
+      viewed = src; if (src) { v.src = URL.createObjectURL(src); v.load(); }
+    }
+    if (!it.clip) return;
+    const { start, length } = it.clip.info, room = Math.max(0, length - Clip.SECONDS);
+    $('clipAt').max = room; $('clipAt').value = start; $('clipOut').textContent = `${start.toFixed(1)} s`;
+    $('clipAt').disabled = !src || room < 0.1; v.hidden = !src; if (src) v.currentTime = start;
+    $('clipHint').textContent = room < 0.1 ? 'This video is short, so all of it is used.' : src ? 'Three seconds play from here, without the video’s own sound.' : 'To pick another moment, add the video again.';
+  }
+  let reading = '', picking = null;
+  $('clipAt').oninput = e => { $('clipOut').textContent = `${(+e.target.value).toFixed(1)} s`; $('clipView').currentTime = +e.target.value; };
+  $('clipAt').onchange = async e => {
+    const it = items[pick], at = +e.target.value; picking?.abort(); const mine = picking = new AbortController();
+    reading = 'Reading the highlight…'; status();
+    try {
+      const clip = await Clip.read(it.source, at, { signal: mine.signal, onProgress: p => { reading = `Reading the highlight: ${Math.floor(p * 100)}%`; status(); } });
+      const poster = await clip.poster(); if (mine.signal.aborted) return;
+      if (items.includes(it)) { it.clip.rest(); it.clip = clip; it.photo = poster; it.thumb = thumb(poster); it.id = newId(); keepClip(it); }
+    } catch (err) { if (err.name === 'AbortError') return; note('Couldn’t read that part of the video. Try another moment.'); }
+    picking = null; reading = ''; refresh();
+  };
+
   function refresh() { rebuild(); film(); select(clamp(pick, 0, items.length - 1)); peek(pick); }
   function change(k, v) { items[pick][k] = v; refresh(); }
   function move(a, b) { if (b >= 0 && b < items.length && a !== b) { items.splice(b, 0, items.splice(a, 1)[0]); pick = b; } refresh(); }
 
   // Share the song's beats between the photos: 20 photos over 32 beats gives a mix of 2s and 1s
   function fit() {
-    const long = song.buffer.duration > 60, per = (song.buffer.duration - from() - first()) / beat() / items.length, up = v => Math.ceil(v - 1e-6);
-    const each = Math.round(per * items.length) / items.length;
-    items.forEach((it, i) => { it.beats = clamp(up((i + 1) * each) - up(i * each), 1, long ? 2 : 4); });
+    const photos = items.filter(it => !it.clip), taken = items.reduce((s, it) => s + (it.clip ? clipBeats(it) : 0), 0); if (!photos.length) return;
+    const long = song.buffer.duration > 60, per = Math.max(1, ((song.buffer.duration - from() - first()) / beat() - taken) / photos.length), up = v => Math.ceil(v - 1e-6);
+    const each = Math.round(per * photos.length) / photos.length;
+    photos.forEach((it, i) => { it.beats = clamp(up((i + 1) * each) - up(i * each), 1, long ? 2 : 4); });
   }
 
   /* ---------- Automatic cutouts, one at a time in a worker ---------- */
@@ -207,20 +241,31 @@
   const many = n => n === 1 ? '1 photo' : `${n} photos`;
   const same = (a, b) => Math.abs(a.width / a.height - b.width / b.height) < 0.01;
   async function addPhotos(files) {
-    files = [...files].filter(f => f.type.startsWith('image/') || /\.(hei[cf]|jpe?g|png|webp)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    files = [...files].filter(f => /^(image|video)\//.test(f.type) || /\.(hei[cf]|jpe?g|png|webp|mov|mp4|m4v|webm)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!files.length) return;
     const key = f => f.name.replace(/[-_ ]?(photo|cutout)?\.\w+$/i, '').toLowerCase(), isCut = f => /cutout\.(png|webp)$/i.test(f.name);
     const cuts = new Map(files.filter(isCut).map(f => [key(f), f])), photos = files.filter(f => !isCut(f));
     const room = MAX - (sample ? 0 : items.length), added = [], failed = [];
-    note(`Adding ${many(Math.min(photos.length, room))}…`);
+    const isVideo = f => f.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(f.name), videos = photos.slice(0, room).filter(isVideo);
+    let clips = sample ? 0 : items.filter(it => it.clip).length, nth = 0, extra = 0;
+    note(videos.length ? 'Adding your files. Videos take a few seconds each.' : `Adding ${many(Math.min(photos.length, room))}…`);
     for (const f of photos.slice(0, room)) {
       try {
+        if (isVideo(f)) {
+          if (clips >= CLIPS) { extra++; continue; }
+          nth++; awake(true); reading = `Reading video ${nth} of ${videos.length}…`; status();
+          const clip = await Clip.read(f, undefined, { onProgress: p => { reading = `Reading video ${nth} of ${videos.length}: ${Math.floor(p * 100)}%`; status(); } });
+          const [photo, date] = [await clip.poster(), await Clip.taken(f)];
+          const it = { id: newId(), photo, clip, source: f, date, thumb: thumb(photo), month: date ? MONTHS[date.slice(5, 7) - 1] : '', place: '', beats: 6, spill: SPILL };
+          clips++; added.push(it); keepClip(it); continue;
+        }
         const [photo, date] = [await load(f), await taken(f)], it = { id: newId(), photo, date, thumb: thumb(photo), month: date ? MONTHS[date.slice(5, 7) - 1] : '', place: '', beats: 2, spill: SPILL };
         it.cut = 'wait';
         if (cuts.has(key(f))) { const cutout = await load(cuts.get(key(f))); if (same(cutout, photo)) { it.cutout = cutout; it.cut = undefined; } else failed.push(cuts.get(key(f)).name); }
         added.push(it); keep(it.id, photo, 'image/jpeg'); if (it.cutout) keepCut(it);
       } catch { failed.push(f.name); }
     }
+    reading = ''; status();
     if (added.length) {
       if (added.every(it => it.date)) added.sort((a, b) => a.date.localeCompare(b.date));
       pick = sample ? 0 : items.length; items = sample ? added : [...items, ...added]; sample = false;
@@ -228,9 +273,10 @@
       refresh();
     }
     const heic = failed.some(n => /\.hei[cf]$/i.test(n));
-    if (failed.length) note(`Couldn't use ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}. ${heic ? 'Chrome can’t open HEIC photos. Export them as JPEG first.' : 'Use JPG or PNG, and give cutouts the same framing as their photo.'}`);
-    else if (photos.length > room) note(`${added.length ? `Added ${many(added.length)}. ` : ''}A recap holds up to ${MAX} photos.`);
-    else note(`Added ${many(added.length)}.`);
+    if (failed.length) note(`Couldn't use ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}. ${heic ? 'Chrome can’t open HEIC photos. Export them as JPEG first.' : failed.some(n => /\.(mov|mp4|m4v|webm)$/i.test(n)) ? 'This browser can’t open that video. Try saving it as an MP4.' : 'Use JPG or PNG, and give cutouts the same framing as their photo.'}`);
+    else if (extra) note(`A recap holds up to ${CLIPS} videos on a phone, so ${extra} didn’t fit.`);
+    else if (photos.length > room) note(`${added.length ? `Added ${many(added.length)}. ` : ''}A recap holds up to ${MAX} photos and videos.`);
+    else note(videos.length ? 'Added. Click a video to pick its three-second highlight.' : `Added ${many(added.length)}.`);
     next();
   }
 
@@ -319,11 +365,12 @@
   $('ready').onclose = () => { URL.revokeObjectURL($('result').src); $('result').removeAttribute('src'); $('result').load(); };
   $('export').onclick = async () => {
     if (job) return job.abort();
+    if (reading) return note('A video is still being read. Try again in a moment.');
     if (items.some(i => i.cut === 'wait' || i.cut === 'work')) return note('Some photos are still being cut out. Try again when they’re done.');
     pause(); job = new AbortController(); awake(true); if (phone) $('length').textContent = 'Keep this page open until it’s done.'; const label = p => { $('export').textContent = `Cancel, ${Math.floor(p * 100)}% done`; }; label(0);
     try {
       // Its own copy, so edits made while it saves don't change the video
-      const copy = Recap.create(items, { ...show.options }); let sound = null;
+      const copy = Recap.create(items.map(it => it.clip ? { ...it, clip: it.clip.copy() } : it), { ...show.options }); let sound = null;
       if (song) {
         const rate = exportVideo.RATE, off = new OfflineAudioContext(2, Math.ceil(copy.duration * rate), rate), out = off.createGain();
         out.gain.setValueAtTime(1, Math.max(0, copy.duration - 0.4)); out.gain.linearRampToValueAtTime(0, copy.duration); out.connect(off.destination);
@@ -351,7 +398,7 @@
   addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('over'); } });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
   addEventListener('drop', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.remove('over'); addPhotos(e.dataTransfer.files); } });
-  addEventListener('beforeunload', e => { if (!sample && (lost || saving || job)) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (!sample && (reading || lost || saving || job)) e.preventDefault(); });
 
   $('about').onclick = () => $('hello').showModal();
   $('start').onclick = () => $('hello').close();
@@ -367,11 +414,16 @@
     try { const blob = await new Promise(r => canvas.toBlob(r, type, 0.93)); if (!blob) throw 0; await store.put(key, blob); } catch { unsaved(); }
     saving--;
   }
+  async function keepClip(it) {
+    saving++; const { blob, ...pack } = it.clip.pack(); it.pack = pack;
+    try { await store.put(it.id, blob); } catch { unsaved(); }
+    saving--;
+  }
   const keepCut = it => { it.cutId = newId(); keep(it.cutId, it.cutout, 'image/png'); };
   function save() {
     if (!loaded || sample) return;
     clearTimeout(soon); soon = setTimeout(async () => {
-      const list = items.map(({ id, cutId, cutout, cut, month, place, beats, spill, date }) => ({ id, cutId: cutout && cutId, cut, month, place, beats, spill, date }));
+      const list = items.map(({ id, cutId, cutout, cut, month, place, beats, spill, date, pack }) => ({ id, cutId: cutout && cutId, cut, month, place, beats, spill, date, pack }));
       try {
         await store.put('recap', { list, theme, backPick, ownBeats, bpm: +$('bpm').value, song: song && { name: song.name, first: song.first, from: from(), nudge: +$('nudge').value } });
         // Forget pictures that are no longer used, but only once nothing new is on its way in
@@ -386,7 +438,8 @@
     const found = [];
     for (const { cutId, ...it } of was.list) {
       const blob = await store.get(it.id); if (!blob) continue;
-      it.photo = await load(blob); it.thumb = thumb(it.photo); if (it.cut === 'work') it.cut = 'wait';
+      if (it.pack) { it.clip = Clip.unpack(blob, it.pack); it.photo = await it.clip.poster(); } else it.photo = await load(blob);
+      it.thumb = thumb(it.photo); if (it.cut === 'work') it.cut = 'wait';
       const cut = cutId && await store.get(cutId); if (cut) { it.cutout = await load(cut); it.cutId = cutId; }
       found.push(it);
     }
@@ -402,7 +455,7 @@
     return true;
   }
   $('fresh').onclick = async () => {
-    if (!confirm('Start over? This removes your photos, song and settings from this page. Your original files aren’t touched.')) return;
+    if (!confirm('Start over? This removes your photos, videos, song and settings from this page. Your original files aren’t touched.')) return;
     pause(); clearTimeout(soon); sample = true;
     try { for (const k of await store.keys()) await store.drop(k); } catch { /* nothing was saved */ }
     location.reload();

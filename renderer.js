@@ -114,7 +114,8 @@
     return { ...card, ...made };
   }
 
-  // items: [{ photo, cutout?, month, place?, beats?, spill?, anchor?: [x, y], focus?: [x, y], zoom? }]
+  // An item with a clip (see clip.js) plays it from just before it lands. Its photo stands in at the edges of the strip.
+  // items: [{ photo, clip?, cutout?, month, place?, beats?, spill?, anchor?: [x, y], focus?: [x, y], zoom? }]
   // first is the time of the song's first beat, in seconds. Every photo pops on a beat.
   // beats sets how long one photo stays, when it differs from the rest.
   // background fills the space around the sheet: an image or a CSS colour. Leave it out for the kit's own.
@@ -152,6 +153,13 @@
       return { view, spills };
     }
 
+    const clipTime = (i, t) => t - start[i] + 0.2, seen = (i, view) => Math.abs(i - view) < 2.6;
+    // Opens the exact video frames for this moment. The export waits for it before each draw.
+    async function ready(t) {
+      const { view } = state(t);
+      await Promise.all(cards.map((card, i) => card.clip && seen(i, view) && card.clip.ready(clipTime(i, t))));
+    }
+
     // Where a card sits when it is d places from the centre. It grows as it arrives.
     function place(d) {
       const a = Math.min(1, Math.abs(d)), w = MAIN.w + (SIDE.w - MAIN.w) * a, h = MAIN.h + (SIDE.h - MAIN.h) * a;
@@ -176,12 +184,14 @@
       // The strip wraps round, so the first and last photos have neighbours too
       c.save(); c.clip();
       const near = Math.round(view);
+      cards.forEach((card, i) => { if (card.clip && !seen(i, view)) card.clip.rest(); });
       for (let i = near - 2; i <= near + 2; i++) {
         if (n === 1 && i) continue;
         const card = cards[((i % n) + n) % n], p = spills[i] || 0, b = place(i - view);
         if (b.x > W || b.x + b.w < 0) continue;
         c.save(); rr(c, b.x, b.y, b.w, b.h, R); c.strokeStyle = col.line; c.lineWidth = 2; c.stroke(); c.clip();
-        c.drawImage(card.cutout && p ? card.plate : card.photo, ...fit(card, b));
+        const moving = card.clip && i >= 0 && i < n && card.clip.frame(clipTime(i, t));
+        c.drawImage(moving || (card.cutout && p ? card.plate : card.photo), ...fit(card, b));
         if (card.cutout && p) { c.fillStyle = `rgba(0,0,0,${0.28 * clamp(p)})`; c.fillRect(b.x, b.y, b.w, b.h); }
         c.restore();
       }
@@ -223,7 +233,7 @@
       rr(c, 484, 56, 112, 8, 4); c.fillStyle = col.line; c.fill();
       const near = Math.round(view), card = cards[near], off = view - near;
       c.globalAlpha = 1 - clamp(Math.abs(off) * 2);
-      text(c, `1 ${card.month || 'Photo'} Selected`, 78 - off * 50, 142, 45, 700, col.ink);
+      text(c, `1 ${card.month || (card.clip ? 'Video' : 'Photo')} Selected`, 78 - off * 50, 142, 45, 700, col.ink);
       text(c, card.place || 'Location included', 119 - off * 50, 182, 27, 400, col.soft);
       c.translate(-off * 50, 0); c.fill(new Path2D('M80 165 L105 158 L96 183 L91 172 Z')); c.translate(off * 50, 0);
       c.globalAlpha = 1;
@@ -252,7 +262,7 @@
       });
     }
 
-    return { draw, state, options: o, duration: start[n] };
+    return { draw, ready, state, options: o, duration: start[n] };
   }
 
   // quality below 1 keeps smaller copies of the photos, for phones

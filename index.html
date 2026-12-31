@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>2026 Recap</title>
-<meta name="description" content="Turn your photos into a 2026 recap video. Free, and your photos never leave your device.">
+<meta name="description" content="Turn your photos and videos into a 2026 recap. Free, and they never leave your device.">
 <link rel="icon" href="brand/femmy.png">
 <link rel="stylesheet" href="editor.css">
 
@@ -21,9 +21,10 @@
   <div class="pane" id="photo" role="tabpanel">
     <div class="field"><label for="month">Month</label><select id="month"></select></div>
     <div class="field"><label for="place">Place</label><input id="place" type="text" placeholder="Location included" maxlength="28"></div>
-    <div class="field"><b>Beats on screen</b><div class="seg" id="beats"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
-    <div class="field"><label for="spill">Pop-out size <output id="spillOut"></output></label><input id="spill" type="range" min="1" max="1.5" step=".01"></div>
-    <div class="field"><b>Cutout <output id="cutState"></output></b><div class="pair"><button class="line" id="cutBtn"></button><button class="line" id="cutOwn">Use my own</button></div><p class="hint" id="cutHint"></p></div>
+    <div class="field" id="clipBox" hidden><label for="clipAt">Highlight starts at <output id="clipOut"></output></label><video id="clipView" muted playsinline></video><input id="clipAt" type="range" min="0" step=".1"><p class="hint" id="clipHint"></p></div>
+    <div class="field" id="beatsBox"><b>Beats on screen</b><div class="seg" id="beats"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+    <div class="field" id="spillBox"><label for="spill">Pop-out size <output id="spillOut"></output></label><input id="spill" type="range" min="1" max="1.5" step=".01"></div>
+    <div class="field" id="cutBox"><b>Cutout <output id="cutState"></output></b><div class="pair"><button class="line" id="cutBtn"></button><button class="line" id="cutOwn">Use my own</button></div><p class="hint" id="cutHint"></p></div>
     <div class="pair"><button class="line" id="earlier">Move earlier</button><button class="line" id="later">Move later</button></div>
     <button class="line" id="remove">Remove photo</button>
   </div>
@@ -50,7 +51,7 @@
 </section>
 
 <div id="note" role="status" hidden></div>
-<input type="file" id="addFile" accept="image/*" multiple hidden>
+<input type="file" id="addFile" accept="image/*,video/*" multiple hidden>
 <input type="file" id="cutFile" accept="image/png,image/webp" hidden>
 <input type="file" id="backFile" accept="image/*" hidden>
 <input type="file" id="songFile" accept="audio/*" hidden>
@@ -80,6 +81,7 @@
 <script src="renderer.js"></script>
 <script src="placeholders.js"></script>
 <script src="beat.js"></script>
+<script src="clip.js"></script>
 <script src="store.js"></script>
 <script src="export.js"></script>
 <script src="editor.js"></script>

@@ -139,6 +139,7 @@
     try {
       for (let i = 0; i < frames; i++) {
         stop(signal); if (fail) throw fail;
+        await show.ready?.(i / FPS);
         show.draw(ctx, i / FPS);
         const f = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
         enc.encode(f, { keyFrame: i % FPS === 0 }); f.close();
